@@ -29,6 +29,11 @@ def initialize():
           id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
           event_type TEXT NOT NULL, details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS artifact_revisions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          revision INTEGER NOT NULL, files_json TEXT NOT NULL, digest TEXT NOT NULL, created_at TEXT NOT NULL,
+          UNIQUE(project_id, revision)
+        );
         """)
 
 

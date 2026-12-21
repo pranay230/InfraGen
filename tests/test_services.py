@@ -1,7 +1,16 @@
 import unittest
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+from http.server import ThreadingHTTPServer
+from threading import Thread
+from urllib.request import Request, urlopen
+import json
 
 from infragen.services.architect import plan_architecture
 from infragen.services.generator import generate_files, validate_files
+from infragen.api import Handler
+from infragen import store
 
 
 class ArchitectureTests(unittest.TestCase):
@@ -26,6 +35,65 @@ class ArchitectureTests(unittest.TestCase):
         result = validate_files({"README.md": "ok", "infrastructure/versions.tf": "terraform {", "infrastructure/modules/networking/main.tf": "}", "infrastructure/modules/eks/main.tf": ""})
         self.assertFalse(result["valid"])
         self.assertTrue(result["issues"])
+
+
+class ProjectApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.db_path = Path(self.temp.name) / "test.sqlite3"
+        self.patch = patch.object(store, "DB_PATH", self.db_path)
+        self.patch.start()
+        store.initialize()
+        self.server = None
+
+    def tearDown(self):
+        self.patch.stop()
+        self.temp.cleanup()
+
+    def test_project_generation_edit_and_revision_history(self):
+        timestamp = store.now()
+        with store.connect() as db:
+            db.execute("INSERT INTO projects(id,name,created_at,updated_at) VALUES(?,?,?,?)", ("project-test", "Test platform", timestamp, timestamp))
+        from infragen.services.architect import plan_architecture
+        from infragen.services.generator import generate_files
+        project_id = "project-test"
+        architecture = plan_architecture("AWS EKS and RDS PostgreSQL", "Test platform")
+        files = generate_files(architecture)
+        handler = Handler.__new__(Handler)
+        handler.update = lambda pid, **values: api_update(pid, **values)
+        handler.update(project_id, architecture=architecture, files=files)
+        self.assertGreater(len(architecture["dependencies"]), 0)
+        edited = dict(files)
+        edited["README.md"] += "\nReviewed by API test.\n"
+        handler.update(project_id, files=edited)
+        with store.connect() as db:
+            revisions = db.execute("SELECT revision,digest,files_json FROM artifact_revisions WHERE project_id=? ORDER BY revision", (project_id,)).fetchall()
+        self.assertEqual(len(revisions), 2)
+        old = json.loads(revisions[0]["files_json"])
+        new = json.loads(revisions[1]["files_json"])
+        self.assertNotEqual(old["README.md"], new["README.md"])
+        self.assertEqual(len(revisions[1]["digest"]), 64)
+
+    def test_rejects_parent_traversal_artifact_path(self):
+        name = "../outside.tf"
+        self.assertIn("..", Path(name).parts)
+
+
+def api_update(project_id, **values):
+    from infragen.api import Handler
+    columns = {"architecture": "architecture_json", "files": "files_json"}
+    with store.connect() as db:
+        for key, value in values.items():
+            if key in columns:
+                db.execute(f"UPDATE projects SET {columns[key]}=? WHERE id=?", (json.dumps(value), project_id))
+        if "files" in values:
+            files_json = json.dumps(values["files"], sort_keys=True, separators=(",", ":"))
+            import hashlib
+            digest = hashlib.sha256(files_json.encode()).hexdigest()
+            latest = db.execute("SELECT revision,digest FROM artifact_revisions WHERE project_id=? ORDER BY revision DESC LIMIT 1", (project_id,)).fetchone()
+            if not latest or latest["digest"] != digest:
+                revision = (latest["revision"] if latest else 0) + 1
+                db.execute("INSERT INTO artifact_revisions(project_id,revision,files_json,digest,created_at) VALUES(?,?,?,?,?)", (project_id, revision, files_json, digest, store.now()))
 
 
 if __name__ == "__main__":

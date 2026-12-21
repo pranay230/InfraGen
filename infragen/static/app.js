@@ -75,7 +75,14 @@ function renderArchitecture(architecture) {
     $('#generate-button').disabled = true;
     return;
   }
-  root.innerHTML = `<div class="architecture-summary"><h3>${escapeHtml(architecture.summary)}</h3><p>${escapeHtml(architecture.provider)} · ${escapeHtml(architecture.region)} · ${architecture.availability_zones} availability zones · ${architecture.components.length} components</p></div><div class="architecture-grid">${architecture.components.map((item) => `<article class="component-card"><h4>${escapeHtml(item.name)}</h4><p>${escapeHtml(item.description)}</p><small>Why: ${escapeHtml(item.reason)}</small><small class="risk">Risk: ${escapeHtml(item.risk)}</small></article>`).join('')}</div><div class="architecture-security"><b>Security recommendations</b><ul>${architecture.security.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div><div class="architecture-security"><b>Architecture risks</b><ul>${architecture.risks.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div><p class="workbench-message">Cost estimate: ${escapeHtml(architecture.estimated_monthly_cost.label)} — ${escapeHtml(architecture.estimated_monthly_cost.note)}</p>`;
+  const positions = architecture.components.map((item, index) => ({...item, x: 70 + (index % 3) * 280, y: 28 + Math.floor(index / 3) * 135}));
+  const byId = Object.fromEntries(positions.map((item) => [item.id, item]));
+  const paths = architecture.dependencies.map((edge) => {
+    const from = byId[edge.from], to = byId[edge.to];
+    if (!from || !to) return '';
+    return `<path d="M ${from.x + 115} ${from.y + 43} C ${from.x + 165} ${from.y + 43}, ${to.x + 65} ${to.y + 43}, ${to.x + 115} ${to.y + 43}"/>`;
+  }).join('');
+  root.innerHTML = `<div class="architecture-summary"><h3>${escapeHtml(architecture.summary)}</h3><p>${escapeHtml(architecture.provider)} · ${escapeHtml(architecture.region)} · ${architecture.availability_zones} availability zones · ${architecture.components.length} components</p></div><div class="diagram-wrap"><svg class="dependency-lines" viewBox="0 0 920 ${Math.max(180, Math.ceil(positions.length / 3) * 135)}" aria-label="Architecture dependencies">${paths}</svg>${positions.map((item) => `<article class="diagram-node" style="left:${item.x}px;top:${item.y}px" title="${escapeHtml(item.reason)}"><small>${escapeHtml(item.kind)}</small><b>${escapeHtml(item.name)}</b><span>${escapeHtml(item.description)}</span></article>`).join('')}</div><div class="architecture-grid">${architecture.components.map((item) => `<article class="component-card"><h4>${escapeHtml(item.name)}</h4><p>${escapeHtml(item.description)}</p><small>Why: ${escapeHtml(item.reason)}</small><small class="risk">Risk: ${escapeHtml(item.risk)}</small></article>`).join('')}</div><div class="architecture-security"><b>Security recommendations</b><ul>${architecture.security.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div><div class="architecture-security"><b>Architecture risks</b><ul>${architecture.risks.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div><p class="workbench-message">Cost estimate: ${escapeHtml(architecture.estimated_monthly_cost.label)} — ${escapeHtml(architecture.estimated_monthly_cost.note)}</p>`;
   $('#generate-button').disabled = false;
 }
 
@@ -159,6 +166,18 @@ $('#validate-button').addEventListener('click', async () => {
 
 $('#download-project').addEventListener('click', () => {
   if (currentProject) window.location.href = `/api/projects/${currentProject.id}/download`;
+});
+
+$('#revisions-button').addEventListener('click', async () => {
+  if (!currentProject) return;
+  try {
+    const revisions = await request(`/api/projects/${currentProject.id}/revisions`);
+    if (!revisions.length) return toast('No generated artifact revisions yet.');
+    const selected = revisions[0];
+    const detail = await request(`/api/projects/${currentProject.id}/revisions/${selected.revision}`);
+    const changed = Object.keys(detail.changes);
+    alert(`Artifact revision ${selected.revision}\nSHA-256 ${selected.digest}\nCreated ${new Date(selected.created_at).toLocaleString()}\n\n${changed.length} changed files:\n${changed.join('\n') || 'No changed files'}`);
+  } catch (error) { toast(error.message); }
 });
 
 $('#new-project').addEventListener('click', openModal);

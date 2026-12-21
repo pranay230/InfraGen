@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4
 import json
+import hashlib
 import mimetypes
 import shutil
 import subprocess
@@ -34,6 +35,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Project not found")
             if len(parts) == 4 and parts[3] == "download":
                 return self.download(project)
+            if len(parts) == 4 and parts[3] == "revisions":
+                with store.connect() as db:
+                    revisions = db.execute("SELECT revision,digest,created_at FROM artifact_revisions WHERE project_id=? ORDER BY revision DESC", (project["id"],)).fetchall()
+                return self.json([dict(row) for row in revisions])
+            if len(parts) == 5 and parts[3] == "revisions":
+                try:
+                    revision_number = int(parts[4])
+                except ValueError:
+                    return self.error(400, "Revision number must be an integer.")
+                with store.connect() as db:
+                    row = db.execute("SELECT * FROM artifact_revisions WHERE project_id=? AND revision=?", (project["id"], revision_number)).fetchone()
+                    previous = db.execute("SELECT files_json FROM artifact_revisions WHERE project_id=? AND revision=?", (project["id"], revision_number - 1)).fetchone()
+                if not row:
+                    return self.error(404, "Revision not found")
+                files = json.loads(row["files_json"])
+                old_files = json.loads(previous["files_json"]) if previous else {}
+                changes = {name: {"before": old_files.get(name), "after": content} for name, content in files.items() if old_files.get(name) != content}
+                changes.update({name: {"before": content, "after": None} for name, content in old_files.items() if name not in files})
+                return self.json({"revision": revision_number, "digest": row["digest"], "created_at": row["created_at"], "changes": changes})
             return self.json(project)
         if path.startswith("/api/"):
             return self.error(404, "API route not found")
@@ -170,6 +190,13 @@ class Handler(BaseHTTPRequestHandler):
         params.extend((store.now(), project_id))
         with store.connect() as db:
             db.execute(f"UPDATE projects SET {','.join(assignments)} WHERE id=?", params)
+            if "files" in values and values["files"] is not None:
+                files_json = json.dumps(values["files"], sort_keys=True, separators=(",", ":"))
+                digest = hashlib.sha256(files_json.encode()).hexdigest()
+                latest = db.execute("SELECT revision,digest FROM artifact_revisions WHERE project_id=? ORDER BY revision DESC LIMIT 1", (project_id,)).fetchone()
+                if not latest or latest["digest"] != digest:
+                    revision = (latest["revision"] if latest else 0) + 1
+                    db.execute("INSERT INTO artifact_revisions(project_id,revision,files_json,digest,created_at) VALUES(?,?,?,?,?)", (project_id, revision, files_json, digest, store.now()))
 
     def event(self, project_id, name, details):
         with store.connect() as db:
