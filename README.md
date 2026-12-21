@@ -2,6 +2,8 @@
 
 InfraGen is an MVP for turning infrastructure requirements into reviewable AWS architecture plans and modular Terraform projects.
 
+Read [PRODUCT_VISION.md](PRODUCT_VISION.md) for the end-to-end product requirements and implementation roadmap. Repository-specific AI coding instructions are in [AGENTS.md](AGENTS.md).
+
 ## Run locally
 
 Requires Python 3.10+ and uses only the Python standard library.
