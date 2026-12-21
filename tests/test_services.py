@@ -34,6 +34,11 @@ class ArchitectureTests(unittest.TestCase):
         self.assertIn("infrastructure/environments/production/main.tf", files)
         self.assertIn('name_prefix = "prod-platform-production"', files["infrastructure/environments/production/terraform.tfvars.example"])
         self.assertIn("infrastructure/environments/dev/versions.tf", files)
+        self.assertIn("kubernetes/base/deployment.yaml", files)
+        self.assertIn("helm/app/Chart.yaml", files)
+        self.assertIn("argocd/applications/application.yaml", files)
+        self.assertIn("pipelines/github-actions/ci.yml", files)
+        self.assertIn("secretKeyRef", files["kubernetes/base/deployment.yaml"])
         self.assertTrue(validate_files(files)["valid"])
 
     def test_validator_reports_unbalanced_terraform(self):
