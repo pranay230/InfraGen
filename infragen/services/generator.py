@@ -21,6 +21,21 @@ def generate_files(plan: dict, environment: str = "production") -> dict:
         "infrastructure/modules/eks/outputs.tf": 'output "cluster_name" { value = aws_eks_cluster.this.name }\noutput "cluster_endpoint" { value = aws_eks_cluster.this.endpoint }\noutput "node_group_name" { value = aws_eks_node_group.this.node_group_name }\n',
         "architecture.json": json.dumps(plan, indent=2) + "\n",
     }
+    # Each environment is an independent Terraform root so state and variables
+    # remain isolated while all roots reuse the same modules.
+    source_prefix = f"infrastructure/environments/{environment}/"
+    source_files = {path[len(source_prefix):]: content for path, content in files.items() if path.startswith(source_prefix)}
+    for target_environment, cidr, size in (("dev", "10.40.0.0/16", 1), ("staging", "10.50.0.0/16", 2), ("production", "10.60.0.0/16", 3)):
+        for filename, content in source_files.items():
+            if filename == "variables.tf":
+                content = content.replace(f'default     = "{region}"', f'default     = "{region}"')
+                content = content.replace('default     = "10.40.0.0/16"', f'default     = "{cidr}"')
+            if filename == "terraform.tfvars.example":
+                content = content.replace('10.40.0.0/16', cidr).replace(f'name_prefix = "{project}"', f'name_prefix = "{project}-{target_environment}"')
+                content = re.sub(r"az_count = \d+", f"az_count = {max(2, int(plan.get('availability_zones', 3)))}", content)
+            files[f"infrastructure/environments/{target_environment}/{filename}"] = content
+        files[f"infrastructure/environments/{target_environment}/versions.tf"] = files["infrastructure/versions.tf"]
+    files["README.md"] += "\n## Environments\n\nEach environment is a separate Terraform root with independent state. Review and configure remote state locking before team use. Development, staging, and production have separate example variable files.\n"
     return files
 
 

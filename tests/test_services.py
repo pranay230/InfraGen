@@ -29,6 +29,11 @@ class ArchitectureTests(unittest.TestCase):
         self.assertIn('resource "aws_eks_node_group" "this"', files["infrastructure/modules/eks/main.tf"])
         self.assertIn("infrastructure/modules/networking/main.tf", files)
         self.assertNotIn("infrastructure/main.tf", files)
+        self.assertIn("infrastructure/environments/dev/main.tf", files)
+        self.assertIn("infrastructure/environments/staging/main.tf", files)
+        self.assertIn("infrastructure/environments/production/main.tf", files)
+        self.assertIn('name_prefix = "prod-platform-production"', files["infrastructure/environments/production/terraform.tfvars.example"])
+        self.assertIn("infrastructure/environments/dev/versions.tf", files)
         self.assertTrue(validate_files(files)["valid"])
 
     def test_validator_reports_unbalanced_terraform(self):
