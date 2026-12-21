@@ -17,6 +17,7 @@ class ArchitectureTests(unittest.TestCase):
         plan = plan_architecture("EKS on AWS", "Prod Platform")
         files = generate_files(plan)
         self.assertIn("infrastructure/modules/eks/main.tf", files)
+        self.assertIn('resource "aws_eks_node_group" "this"', files["infrastructure/modules/eks/main.tf"])
         self.assertIn("infrastructure/modules/networking/main.tf", files)
         self.assertNotIn("infrastructure/main.tf", files)
         self.assertTrue(validate_files(files)["valid"])
