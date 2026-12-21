@@ -136,7 +136,8 @@ class Handler(BaseHTTPRequestHandler):
         if not project.get("files"):
             return self.error(409, "Generate Terraform before validation.")
         result = validate_files(project["files"])
-        if shutil.which("terraform") and result["valid"]:
+        terraform = shutil.which("terraform")
+        if terraform and result["valid"]:
             with tempfile.TemporaryDirectory(prefix="infragen-validate-") as folder:
                 root = Path(folder)
                 for name, content in project["files"].items():
@@ -148,10 +149,19 @@ class Handler(BaseHTTPRequestHandler):
                 env = project["files"].get("infrastructure/environments/production/main.tf")
                 work = root / "infrastructure" / "environments" / "production"
                 if env and work.exists():
-                    proc = subprocess.run(["terraform", "validate", "-no-color"], cwd=work, capture_output=True, text=True, timeout=20)
-                    result["terraform"] = {"returncode": proc.returncode, "output": (proc.stdout + proc.stderr)[-4000:]}
-                    if proc.returncode:
-                        result["valid"] = False
+                    init = subprocess.run([terraform, "init", "-backend=false", "-input=false", "-no-color"], cwd=work, capture_output=True, text=True, timeout=120)
+                    if init.returncode:
+                        result["terraform"] = {"available": True, "initialized": False, "provider_validated": False, "output": (init.stdout + init.stderr)[-4000:]}
+                        result["note"] = "Terraform is installed, but initialization failed; only structural checks completed."
+                    else:
+                        proc = subprocess.run([terraform, "validate", "-no-color"], cwd=work, capture_output=True, text=True, timeout=30)
+                        result["terraform"] = {"available": True, "initialized": True, "provider_validated": proc.returncode == 0, "returncode": proc.returncode, "output": (proc.stdout + proc.stderr)[-4000:]}
+                        result["provider_validated"] = proc.returncode == 0
+                        if proc.returncode:
+                            result["valid"] = False
+                            result["note"] = "Provider-aware Terraform validation failed. See the Terraform output."
+        elif not terraform:
+            result["terraform"] = {"available": False, "initialized": False, "provider_validated": False}
         self.update(project_id, validation=result, status="validated" if result["valid"] else "validation_failed")
         self.event(project_id, "validation.completed", {"valid": result["valid"]})
         return self.json({"project": self.get_project(project_id), "result": result})

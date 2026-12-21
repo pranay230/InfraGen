@@ -31,7 +31,7 @@ All request and response bodies use JSON except project downloads.
 
 ### Generation and review
 
-`POST /api/projects/{id}/generate` accepts `{ "environment": "production" }` and returns `files`, a map of safe relative paths to editable text. `PUT /api/projects/{id}/files` accepts `{ "files": { "path": "content" } }`. `POST /api/projects/{id}/validate` returns structural findings, and invokes `terraform validate` when the Terraform CLI is present.
+`POST /api/projects/{id}/generate` accepts `{ "environment": "production" }` and returns `files`, a map of safe relative paths to editable text. `PUT /api/projects/{id}/files` accepts `{ "files": { "path": "content" } }` and records a content digest revision when artifacts change. `GET /api/projects/{id}/revisions` lists revisions; `GET /api/projects/{id}/revisions/{number}` returns changed file contents. `POST /api/projects/{id}/validate` reports structural checks and provider validation separately. If Terraform is installed, it initializes with backend disabled, then validates; no apply or destroy is run.
 
 ### Download
 

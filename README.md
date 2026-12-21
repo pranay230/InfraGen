@@ -21,7 +21,7 @@ Then open http://127.0.0.1:8000. Projects are stored in `data/infragen.sqlite3`.
 3. Generate modular Terraform, edit any file in the code viewer, and run the built-in structural validation.
 4. Download the project as a ZIP archive.
 
-The planner and generator are deterministic starter services. The service boundaries and JSON contracts are intentionally ready for a model-backed LangGraph workflow; no credentials or unrestricted command execution are involved. Validation currently checks generated Terraform structure and required files. If Terraform is installed, the API can also run `terraform validate` only within a generated project directory.
+The planner and generator are deterministic starter services. The service boundaries and JSON contracts are intentionally ready for a model-backed LangGraph workflow; no credentials or unrestricted command execution are involved. Validation checks Terraform structure and required files. If Terraform is installed, the API initializes without a backend and runs `terraform validate`; provider validation is reported separately. Structural checks alone are not Terraform validation.
 
 ## Repository layout
 

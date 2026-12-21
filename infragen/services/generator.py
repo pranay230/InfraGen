@@ -37,7 +37,8 @@ def validate_files(files: dict) -> dict:
             issues.append({"severity": "error", "file": path, "message": "Terraform block braces are unbalanced."})
         if "TODO" in source:
             issues.append({"severity": "warning", "file": path, "message": "Review unresolved TODO markers."})
-    return {"valid": not any(item["severity"] == "error" for item in issues), "issues": issues, "validator": "InfraGen structural checks", "note": "Install Terraform and run terraform validate for provider-aware validation."}
+    structural_valid = not any(item["severity"] == "error" for item in issues)
+    return {"valid": structural_valid, "structural_valid": structural_valid, "provider_validated": False, "issues": issues, "validator": "InfraGen structural checks", "note": "Structural checks only. Install Terraform and initialize the project to run provider-aware validation."}
 
 
 def _slug(value: str) -> str:

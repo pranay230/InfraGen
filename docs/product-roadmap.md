@@ -7,7 +7,8 @@
 - [x] Modular Terraform generation API.
 - [x] Editable generated-file API and project ZIP download.
 - [x] Structural checks and optional Terraform CLI validation.
-- [ ] Browser architecture review and code editor workflow.
+- [x] Browser architecture review, dependency graph, code editor, and basic artifact revision history.
+- [ ] Architecture component editing, generated-code diffs, and full immutable revision restore.
 - [ ] Authentication and project membership.
 
 ## Next increments

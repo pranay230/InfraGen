@@ -36,6 +36,12 @@ class ArchitectureTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertTrue(result["issues"])
 
+    def test_structural_validation_does_not_claim_provider_validation(self):
+        result = validate_files(generate_files(plan_architecture("EKS", "Test")))
+        self.assertTrue(result["structural_valid"])
+        self.assertFalse(result["provider_validated"])
+        self.assertIn("Structural checks only", result["note"])
+
 
 class ProjectApiTests(unittest.TestCase):
     def setUp(self):
