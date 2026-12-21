@@ -1,0 +1,2 @@
+"""InfraGen MVP application."""
+
